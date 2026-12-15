@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KO-NUA Beef &amp; Bistro — ระบบหน้าร้าน POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { font-family: 'Prompt', sans-serif; box-sizing: border-box; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+    }
+    .urgent-pulse { animation: pulseGlow 1.6s infinite; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #print-receipt-area, #print-receipt-area * { visibility: visible !important; }
+      #print-receipt-area {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 8px !important;
+        background: #fff !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen antialiased overflow-x-hidden">
+  <!-- Main Store Navigation Header -->
+  <header class="sticky top-0 z-30 bg-slate-950 text-white border-b border-slate-800 shadow-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center font-black text-lg shrink-0">🥩</div>
+        <div class="min-w-0">
+          <div id="header-shop-name" class="font-black text-sm sm:text-base text-amber-400 truncate">KO-NUA Beef &amp; Bistro</div>
+          <div class="text-[11px] text-slate-400 truncate">หน้าร้าน POS • คิวออเดอร์ • ผังโต๊ะ • จัดการเมนู • QR</div>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full py-0.5">
+        <button type="button" data-tab="pos" onclick="switchMainTab('pos')" class="main-tab-btn px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap bg-amber-400 text-slate-950">
+          🍽️ หน้าร้าน &amp; โต๊ะ
+        </button>
+        <button type="button" data-tab="menu" onclick="switchMainTab('menu')" class="main-tab-btn px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap bg-slate-800 text-slate-200 hover:bg-slate-700">
+          📋 เมนู &amp; ท็อปปิ้ง
+        </button>
+        <button type="button" data-tab="receipt" onclick="switchMainTab('receipt')" class="main-tab-btn px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap bg-slate-800 text-slate-200 hover:bg-slate-700">
+          🧾 ใบเสร็จ &amp; โลโก้
+        </button>
+        <button type="button" data-tab="qr" onclick="switchMainTab('qr')" class="main-tab-btn px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap bg-slate-800 text-slate-200 hover:bg-slate-700">
+          📱 QR ลูกค้า &amp; ซิงค์
+        </button>
+        <button type="button" data-tab="report" onclick="switchMainTab('report')" class="main-tab-btn px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap bg-slate-800 text-slate-200 hover:bg-slate-700">
+          📊 ยอดขาย
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Live Incoming Order Alert Banner -->
+  <div id="incoming-order-alert" class="hidden max-w-7xl mx-auto px-3 sm:px-5 pt-3">
+    <div class="p-3.5 rounded-2xl bg-amber-400 text-slate-950 border-2 border-amber-500 shadow-lg flex flex-wrap items-center justify-between gap-3 urgent-pulse">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="text-2xl">🔔</span>
+        <div class="min-w-0">
+          <div class="font-black text-sm sm:text-base">มีออเดอร์เข้าใหม่!</div>
+          <div id="incoming-order-detail" class="text-xs font-bold text-slate-900 truncate"></div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="replayVoiceAlert()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-amber-400 font-black text-xs">
+          🔊 พูดซ้ำ
+        </button>
+        <button type="button" onclick="acknowledgeOrderAlert()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white font-black text-xs">
+          ✅ รับทราบ &amp; ปิดเสียง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="pos-toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-2xl bg-slate-950 text-white text-xs font-black shadow-2xl border border-slate-700"></div>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-5 py-4 space-y-4">
+    <!-- TAB 1: POS QUEUE & TABLES -->
+    <section id="tab-pos" class="main-tab-panel space-y-4">
+      <div class="bg-white rounded-3xl border border-slate-200 p-3 sm:p-4 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-qfilter="ALL" onclick="setQueueFilter('ALL')" class="qfilter-btn px-3 py-1.5 rounded-full text-xs font-black bg-slate-950 text-white">
+            ทั้งหมด (<span id="qcount-all">0</span>)
+          </button>
+          <button type="button" data-qfilter="pending" onclick="setQueueFilter('pending')" class="qfilter-btn px-3 py-1.5 rounded-full text-xs font-black bg-slate-100 text-slate-700">
+            รอรับ (<span id="qcount-pending">0</span>)
+          </button>
+          <button type="button" data-qfilter="cooking" onclick="setQueueFilter('cooking')" class="qfilter-btn px-3 py-1.5 rounded-full text-xs font-black bg-slate-100 text-slate-700">
+            กำลังทำ (<span id="qcount-cooking">0</span>)
+          </button>
+          <button type="button" data-qfilter="dorm" onclick="setQueueFilter('dorm')" class="qfilter-btn px-3 py-1.5 rounded-full text-xs font-black bg-slate-100 text-slate-700">
+            ส่งหอพัก (<span id="qcount-dorm">0</span>)
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="openNewWalkInOrderModal()" class="px-3.5 py-2 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs">
+            ➕ เปิดบิลหน้าร้าน / ส่งหอ
+          </button>
+          <button type="button" onclick="simulateIncomingOrderTest()" class="px-3 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-amber-400 font-black text-xs">
+            🔔 ทดสอบเสียง "มีออเดอร์เข้าครับ"
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- Active Orders Queue -->
+        <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-black text-sm sm:text-base text-slate-900">📋 คิวออเดอร์ที่กำลังดำเนินการ</h2>
+            <span class="text-[11px] font-bold text-slate-500">อัปเดตสดจากลิงก์ลูกค้า</span>
+          </div>
+          <div id="pos-orders-queue" class="space-y-3"></div>
+        </div>
+
+        <!-- 20 Tables Map -->
+        <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-black text-sm sm:text-base text-slate-900">🪑 ผังโต๊ะร้าน (เปิดโต๊ะก่อนสร้าง QR)</h2>
+            <span class="text-[11px] font-bold text-slate-500">20 โต๊ะ</span>
+          </div>
+          <div id="pos-tables-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MENU, CATEGORIES & OPTIONS -->
+    <section id="tab-menu" class="main-tab-panel hidden space-y-4">
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-black text-base text-slate-900">📋 จัดการหมวดหมู่ เมนูอาหาร และท็อปปิ้ง</h2>
+          <p class="text-xs text-slate-500">เพิ่ม/แก้ไข/ลบหมวดหมู่ สร้างเมนูใหม่ และจัดการเครื่องเคียงหรือท็อปปิ้ง</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="openMenuEditorModal(null)" class="px-3.5 py-2 rounded-2xl bg-emerald-600 text-white font-black text-xs">
+            + เพิ่มเมนูใหม่
+          </button>
+          <button type="button" onclick="resetDefaultMenu()" class="px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-xs">
+            🔄 รีเซ็ตเมนู KO-NUA
+          </button>
+        </div>
+      </div>
+
+      <!-- Category Manager -->
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="font-black text-sm text-slate-900">🗂️ จัดการหมวดหมู่เมนูอาหาร</div>
+        <div class="flex flex-wrap gap-2">
+          <input type="text" id="new-category-name-input" placeholder="ชื่อหมวดหมู่ใหม่..." class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold outline-none" />
+          <button type="button" onclick="addMenuCategory()" class="px-3.5 py-2 rounded-xl bg-slate-900 text-amber-400 font-black text-xs">
+            + เพิ่มหมวดหมู่
+          </button>
+        </div>
+        <div id="menu-category-manager-list" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Menu Table -->
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500">
+              <th class="py-2 pr-3">เมนู</th>
+              <th class="py-2 px-2">หมวดหมู่</th>
+              <th class="py-2 px-2">ราคา</th>
+              <th class="py-2 px-2">ต้นทุน</th>
+              <th class="py-2 px-2">สถานะ</th>
+              <th class="py-2 pl-2 text-right">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="menu-management-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <!-- Option Groups / Toppings -->
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="font-black text-sm text-slate-900">🥗 กลุ่มเครื่องเคียง / ท็อปปิ้ง / ตัวเลือกเสริม</div>
+          <button type="button" onclick="createNewOptionGroup()" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">
+            + สร้างกลุ่มตัวเลือกใหม่
+          </button>
+        </div>
+        <div id="option-groups-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: RECEIPT & LOGO -->
+    <section id="tab-receipt" class="main-tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3 text-xs">
+          <h2 class="font-black text-base text-slate-900">🧾 ตั้งค่าหัวใบเสร็จ โลโก้ และ QR ลิงก์ท้ายบิล</h2>
+          <div>
+            <label class="block font-extrabold text-slate-700 mb-1">ชื่อร้าน</label>
+            <input type="text" id="rcpt-shop-name" oninput="syncReceiptDesignFromInputs()" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-extrabold text-slate-700 mb-1">โลโก้ร้าน (อัปโหลดรูป)</label>
+              <input type="file" accept="image/*" onchange="handleReceiptLogoUpload(event)" class="w-full text-[11px]" />
+            </div>
+            <div>
+              <label class="block font-extrabold text-slate-700 mb-1">ความกว้างโลโก้ (px)</label>
+              <input type="number" id="rcpt-logo-width" min="40" max="150" oninput="syncReceiptDesignFromInputs()" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-extrabold text-slate-700 mb-1">QR ลิงก์ท้ายใบเสร็จ (URL เว็บ / LINE / เมนู)</label>
+            <input type="text" id="rcpt-qr-url" oninput="syncReceiptDesignFromInputs()" placeholder="https://..." class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+          </div>
+          <div>
+            <label class="block font-extrabold text-slate-700 mb-1">ข้อความกำกับ QR ท้ายใบเสร็จ</label>
+            <input type="text" id="rcpt-qr-label" oninput="syncReceiptDesignFromInputs()" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-2">
+          <div class="font-black text-sm text-slate-900">ตัวอย่างใบเสร็จ</div>
+          <div id="receipt-live-preview" class="max-w-xs mx-auto p-3 rounded-2xl border border-dashed border-slate-300 bg-amber-50/30"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: CUSTOMER QR & SYNC -->
+    <section id="tab-qr" class="main-tab-panel hidden space-y-4">
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3 text-xs">
+        <h2 class="font-black text-base text-slate-900">📱 ลิงก์และ QR สำหรับลูกค้าสั่งอาหาร (แยกจากระบบหลังบ้าน)</h2>
+        <p class="text-slate-600">
+          QR ของแต่ละโต๊ะจะสร้างขึ้นเมื่อกด <strong>เปิดโต๊ะ</strong> บนผังโต๊ะ และเมื่อลูกค้ากดส่งออเดอร์ ออเดอร์จะส่งตรงมาที่หน้า POS ร้านทันทีโดยไม่เด้งแจ้งเตือนที่เครื่องลูกค้า
+        </p>
+        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-black text-slate-900">🛵 ลิงก์สั่งอาหารส่งหอพัก (Customer Link)</div>
+            <div id="dorm-customer-link-text" class="text-[11px] text-slate-500 break-all"></div>
+          </div>
+          <a id="dorm-customer-link-btn" href="#" target="_blank" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 font-black">
+            เปิดหน้าลูกค้าส่งหอพัก ↗
+          </a>
+        </div>
+        <div id="qr-tables-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: SALES REPORT -->
+    <section id="tab-report" class="main-tab-panel hidden space-y-4">
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <h2 class="font-black text-base text-slate-900">📊 สรุปยอดขายและกำไรเบื้องต้น</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+            <div class="text-emerald-800 font-bold">ยอดขายที่ชำระแล้ว</div>
+            <div id="rep-total-sales" class="font-black text-xl text-emerald-950 mt-1">0 ฿</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
+            <div class="text-amber-800 font-bold">ต้นทุนโดยประมาณ</div>
+            <div id="rep-total-cost" class="font-black text-xl text-amber-950 mt-1">0 ฿</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-slate-900 text-white">
+            <div class="text-slate-300 font-bold">กำไรขั้นต้น</div>
+            <div id="rep-total-profit" class="font-black text-xl text-amber-400 mt-1">0 ฿</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- POS Order Picker Modal (Sticky Bottom Confirm Bar) -->
+  <div id="modal-pos-picker" class="fixed inset-0 z-40 hidden bg-slate-950/60 flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="p-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div>
+          <h3 id="pos-picker-title" class="font-black text-sm sm:text-base text-slate-900">เลือกเมนูเข้าบิล</h3>
+          <div id="pos-picker-subtitle" class="text-[11px] text-slate-500"></div>
+        </div>
+        <button type="button" onclick="closeModal('modal-pos-picker')" class="w-8 h-8 rounded-full bg-slate-100 font-black text-slate-600">✕</button>
+      </div>
+
+      <div class="p-3 space-y-2 border-b border-slate-100">
+        <div id="pos-picker-extra-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <input type="text" id="pos-walkin-customer" placeholder="ชื่อลูกค้า / ห้องพัก" class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+          <input type="text" id="pos-walkin-dorm" placeholder="ชื่อหอพัก (กรณีส่งหอพัก)" class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+        </div>
+        <input type="text" id="pos-picker-search" oninput="renderPosPickerItems()" placeholder="🔍 ค้นหาเมนู..." class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold outline-none" />
+        <div class="flex items-center gap-1.5 min-w-0 max-w-full">
+          <button type="button" onclick="scrollCategoryStrip('pos-picker-cats', -200)" class="w-7 h-7 rounded-full bg-slate-100 font-black text-xs shrink-0">‹</button>
+          <div id="pos-picker-cats" class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x"></div>
+          <button type="button" onclick="scrollCategoryStrip('pos-picker-cats', 200)" class="w-7 h-7 rounded-full bg-slate-100 font-black text-xs shrink-0">›</button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-3 space-y-3">
+        <div id="pos-picker-items" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+        <div id="pos-picker-draft-list" class="space-y-1.5 text-xs"></div>
+      </div>
+
+      <!-- Sticky Floating Confirm Bar -->
+      <div class="sticky bottom-0 z-10 bg-slate-950 text-white px-4 py-3 border-t border-slate-800 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[11px] text-slate-400">เลือกแล้ว <span id="pos-picker-count" class="text-amber-400 font-black">0</span> รายการ</div>
+          <div id="pos-picker-total" class="font-black text-sm text-amber-400">0 ฿</div>
+        </div>
+        <button type="button" onclick="confirmPosPickerOrder()" class="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs">
+          ✅ ยืนยันส่งออเดอร์
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Menu Editor Modal -->
+  <div id="modal-menu-editor" class="fixed inset-0 z-40 hidden bg-slate-950/60 flex items-center justify-center p-3">
+    <div class="bg-white rounded-3xl max-w-md w-full p-4 shadow-2xl space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 id="menu-editor-title" class="font-black text-base text-slate-900">จัดการเมนู</h3>
+        <button type="button" onclick="closeModal('modal-menu-editor')" class="w-8 h-8 rounded-full bg-slate-100 font-black">✕</button>
+      </div>
+      <input type="hidden" id="medit-id" />
+      <div>
+        <label class="block font-extrabold mb-1">ชื่อเมนู</label>
+        <input type="text" id="medit-name" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block font-extrabold mb-1">หมวดหมู่</label>
+          <input type="text" id="medit-category" list="medit-cat-datalist" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+          <datalist id="medit-cat-datalist"></datalist>
+        </div>
+        <div>
+          <label class="block font-extrabold mb-1">ราคาขาย (บาท)</label>
+          <input type="number" id="medit-price" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+        </div>
+      </div>
+      <div>
+        <label class="block font-extrabold mb-1">ต้นทุน (บาท)</label>
+        <input type="number" id="medit-cost" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold" />
+      </div>
+      <div>
+        <label class="block font-extrabold mb-1">ผูกกลุ่มท็อปปิ้ง / เครื่องเคียง</label>
+        <div id="medit-option-groups" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <button type="button" onclick="saveMenuEditorItem()" class="w-full py-2.5 rounded-2xl bg-emerald-600 text-white font-black">
+        💾 บันทึกเมนู
+      </button>
+    </div>
+  </div>
+
+  <!-- Table QR Modal -->
+  <div id="modal-table-qr" class="fixed inset-0 z-40 hidden bg-slate-950/60 flex items-center justify-center p-3">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl text-center space-y-3 text-xs">
+      <div id="qr-modal-title" class="font-black text-base text-slate-900">QR โต๊ะ</div>
+      <img id="qr-modal-img" src="" alt="QR Code" class="w-48 h-48 mx-auto rounded-2xl border border-slate-200 p-2 bg-white" />
+      <div id="qr-modal-url" class="text-[11px] text-slate-500 break-all"></div>
+      <div class="flex items-center justify-center gap-2">
+        <a id="qr-modal-open-link" href="#" target="_blank" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 font-black">เปิดหน้าลูกค้า ↗</a>
+        <button type="button" onclick="closeModal('modal-table-qr')" class="px-3.5 py-2 rounded-xl bg-slate-100 font-black">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="print-receipt-area" class="hidden"></div>
+
+  <script>
+    (function () {
+      'use strict';
+      const STORAGE_KEY = 'konua_pos_qr_state_v1';
+      let channel = null;
+      try {
+        if ('BroadcastChannel' in window) channel = new BroadcastChannel('konua_pos_qr_channel_v1');
+      } catch (e) {}
+
+      const DEFAULT_OPTION_GROUPS = [
+        {
+          id: 'og_base_carb',
+          name: 'เลือกเส้น / ข้าว (ฟรี)',
+          type: 'single',
+          choices: [
+            { id: 'c_rice', name: 'ข้าวสวย', extraPrice: 0, available: true },
+            { id: 'c_mama', name: 'มาม่า', extraPrice: 0, available: true },
+            { id: 'c_jade', name: 'หมี่หยก', extraPrice: 0, available: true }
+          ]
+        },
+        {
+          id: 'og_free_side',
+          name: 'เครื่องเคียงฟรี 1 อย่าง',
+          type: 'single',
+          choices: [
+            { id: 's_salad', name: 'สลัด', extraPrice: 0, available: true },
+            { id: 's_radish', name: 'ไชเท้าดอง', extraPrice: 0, available: true },
+            { id: 's_kimchi', name: 'กิมจิ', extraPrice: 0, available: true },
+            { id: 's_papaya', name: 'ตำไทย', extraPrice: 0, available: true },
+            { id: 's_garlic', name: 'กระเทียมดอง', extraPrice: 0, available: true },
+            { id: 's_seaweed', name: 'สาหร่าย', extraPrice: 0, available: true }
+          ]
+        },
+        {
+          id: 'og_addons',
+          name: 'เพิ่มเครื่องเคียง / ท็อปปิ้ง',
+          type: 'multi',
+          choices: [
+            { id: 'a_meat', name: 'พิเศษเนื้อ', extraPrice: 20, available: true },
+            { id: 'a_rice', name: 'พิเศษข้าว', extraPrice: 10, available: true },
+            { id: 'a_ebiko', name: 'ไข่กุ้ง 1 ตัก', extraPrice: 10, available: true },
+            { id: 'a_cheese25', name: 'ชีส 25 กรัม', extraPrice: 10, available: true },
+            { id: 'a_cheese50', name: 'ชีส 50 กรัม', extraPrice: 20, available: true },
+            { id: 'a_eggyolk', name: 'ไข่ดอง', extraPrice: 20, available: true }
+          ]
+        },
+        {
+          id: 'og_shake',
+          name: 'ผงเขย่า',
+          type: 'single',
+          choices: [
+            { id: 'sh_cheese', name: 'ชีส', extraPrice: 0, available: true },
+            { id: 'sh_dcheese', name: 'ดับเบิ้ลชีส', extraPrice: 0, available: true },
+            { id: 'sh_wing', name: 'วิงซ์แซ่บ', extraPrice: 0, available: true },
+            { id: 'sh_paprika', name: 'ปาปิก้า', extraPrice: 0, available: true },
+            { id: 'sh_bbq', name: 'บาบีคิว', extraPrice: 0, available: true },
+            { id: 'sh_corn', name: 'ข้าวโพด', extraPrice: 0, available: true }
+          ]
+        },
+        {
+          id: 'og_drink_top',
+          name: 'ท็อปปิ้งเครื่องดื่ม / โยเกิร์ต',
+          type: 'multi',
+          choices: [
+            { id: 'dt_boba', name: 'บุกไข่มุก', extraPrice: 10, available: true },
+            { id: 'dt_honey', name: 'น้ำผึ้ง', extraPrice: 10, available: true },
+            { id: 'dt_jelly', name: 'ปีโป้', extraPrice: 10, available: true },
+            { id: 'dt_oreo', name: 'โอริโอ้', extraPrice: 10, available: true },
+            { id: 'dt_grass', name: 'เฉาก๊วย', extraPrice: 10, available: true },
+            { id: 'dt_acai', name: 'อาซาอิ', extraPrice: 20, available: true },
+            { id: 'dt_spirulina', name: 'สาหร่ายสไปรูลิน่า', extraPrice: 20, available: true },
+            { id: 'dt_biscoff', name: 'บิสคอฟ', extraPrice: 20, available: true },
+            { id: 'dt_banana', name: 'กล้วย', extraPrice: 20, available: true }
+          ]
+        }
+      ];
+
+      const DEFAULT_MENU = [
+        { id: 'm1', name: 'ข้าว/มาม่า/หมี่หยก หน้าเนื้อย่าง', category: 'ซิกเนเจอร์ เลเยอร์ คัสตอม', price: 89, cost: 45, available: true, optionGroupIds: ['og_base_carb', 'og_free_side', 'og_addons'] },
+        { id: 'm2', name: 'ข้าวผัดมันเนื้อหน้าเนื้อย่าง ⭐', category: 'ซิกเนเจอร์ เลเยอร์ คัสตอม', price: 99, cost: 52, available: true, optionGroupIds: ['og_free_side', 'og_addons'] },
+        { id: 'm3', name: 'ข้าว/มาม่า/หมี่หยก หน้าพิคานย่า', category: 'ซิกเนเจอร์ เลเยอร์ คัสตอม', price: 109, cost: 58, available: true, optionGroupIds: ['og_base_carb', 'og_free_side', 'og_addons'] },
+        { id: 's1', name: 'สเต็กไก่ทอด', category: 'สเต็ก', price: 79, cost: 38, available: true, optionGroupIds: ['og_free_side', 'og_addons'] },
+        { id: 's2', name: 'สเต็กเนื้อ (เล็ก)', category: 'สเต็ก', price: 129, cost: 68, available: true, optionGroupIds: ['og_free_side', 'og_addons'] },
+        { id: 's3', name: 'สเต็กพิคานย่า (ใหญ่) ⭐', category: 'สเต็ก', price: 209, cost: 112, available: true, optionGroupIds: ['og_free_side', 'og_addons'] },
+        { id: 'f1', name: 'ผัดกะเพรา (59.-)', category: 'อาหารตามสั่ง', price: 59, cost: 28, available: true, optionGroupIds: ['og_addons'] },
+        { id: 'f2', name: 'หมูกรอบคั่วพริกเกลือ ⭐', category: 'กับข้าว', price: 90, cost: 48, available: true, optionGroupIds: [] },
+        { id: 'p1', name: 'ตำไทย', category: 'ส้มตำ', price: 45, cost: 20, available: true, optionGroupIds: [] },
+        { id: 'sn1', name: 'เฟรนช์ฟรายส์', category: 'ของทานเล่น', price: 39, cost: 18, available: true, optionGroupIds: ['og_shake'] },
+        { id: 'cf1', name: 'ลาเต้ (เย็น)', category: 'กาแฟสด', price: 45, cost: 20, available: true, optionGroupIds: ['og_drink_top'] },
+        { id: 'te1', name: 'ชาเย็น (ชาไทย) เย็น', category: 'ชา / กาแฟ', price: 45, cost: 19, available: true, optionGroupIds: ['og_drink_top'] },
+        { id: 'sy1', name: 'ไซรัปหวานๆ (เย็น)', category: 'ไซรัปหวานๆ', price: 35, cost: 14, available: true, optionGroupIds: ['og_drink_top'] },
+        { id: 'yg1', name: 'โยเกิร์ตธรรมชาติ (M)', category: 'เมนูโยเกิร์ต', price: 40, cost: 18, available: true, optionGroupIds: ['og_drink_top'] }
+      ];
+
+      let state = {
+        activeTab: 'pos',
+        queueFilter: 'ALL',
+        menu: [],
+        optionGroups: [],
+        orders: [],
+        tables: {},
+        settings: {
+          receiptDesign: {
+            shopName: 'KO-NUA Beef & Bistro',
+            logoDataUrl: '',
+            logoWidth: 72,
+            qrUrl: '',
+            qrLabel: 'สแกนดูเมนู / ติดตามร้าน'
+          }
+        }
+      };
+
+      let knownOrderIds = new Set();
+      let alertInterval = null;
+      let lastAlertText = 'มีออเดอร์เข้าครับ';
+      let pickerCtx = { target: 'walkin', tableNum: null, cat: 'ALL', draft: [] };
+
+      function escapeHtml(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+      function showToast(msg) {
+        const el = document.getElementById('pos-toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+      }
+      function calcItemUnit(it) {
+        const b = Number(it.basePrice ?? it.price ?? 0);
+        const ex = Array.isArray(it.selectedOptions) ? it.selectedOptions.reduce((a, o) => a + (Number(o.extraPrice) || 0), 0) : 0;
+        return b + ex;
+      }
+      function calcOrderTotal(ord) {
+        const grandTotal = (ord.items || []).reduce((s, it) => s + calcItemUnit(it) * (Number(it.qty) || 1), 0);
+        const costTotal = (ord.items || []).reduce((s, it) => s + (Number(it.cost) || 0) * (Number(it.qty) || 1), 0);
+        return { grandTotal, costTotal };
+      }
+      window.closeModal = (id) => document.getElementById(id)?.classList.add('hidden');
+      window.scrollCategoryStrip = (id, d) => document.getElementById(id)?.scrollBy({ left: d, behavior: 'smooth' });
+
+      function speakThaiAlert(text) {
+        try {
+          if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text || 'มีออเดอร์เข้าครับ');
+            u.lang = 'th-TH';
+            u.rate = 1.02;
+            window.speechSynthesis.speak(u);
+          }
+        } catch (e) {}
+      }
+
+      window.replayVoiceAlert = () => speakThaiAlert(lastAlertText);
+      window.acknowledgeOrderAlert = () => {
+        clearInterval(alertInterval);
+        alertInterval = null;
+        try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+        document.getElementById('incoming-order-alert')?.classList.add('hidden');
+      };
+
+      function triggerIncomingOrderAlert(ord) {
+        const label = ord.type === 'dorm'
+          ? `ส่งหอพัก (${ord.customerName || '-'} • ${ord.dormName || '-'})`
+          : `โต๊ะที่ ${ord.tableNum || 1}`;
+        lastAlertText = `มีออเดอร์เข้าครับ ${label}`;
+        const detailEl = document.getElementById('incoming-order-detail');
+        if (detailEl) detailEl.textContent = `${label} • ออเดอร์ #${ord.id} • ยอด ${calcOrderTotal(ord).grandTotal.toLocaleString()} ฿`;
+        document.getElementById('incoming-order-alert')?.classList.remove('hidden');
+        speakThaiAlert(lastAlertText);
+        clearInterval(alertInterval);
+        alertInterval = setInterval(() => speakThaiAlert(lastAlertText), 4500);
+      }
+
+      window.simulateIncomingOrderTest = function () {
+        const testOrd = {
+          id: 'TEST' + String(Date.now()).slice(-3),
+          type: 'table',
+          tableNum: 1,
+          items: [{ name: 'ข้าว/มาม่า/หมี่หยก หน้าเนื้อย่าง', price: 89, cost: 45, qty: 1 }],
+          status: 'pending',
+          createdAt: new Date().toISOString()
+        };
+        state.orders.unshift(testOrd);
+        knownOrderIds.add(testOrd.id);
+        saveState();
+        renderAll();
+        triggerIncomingOrderAlert(testOrd);
+      };
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            menu: state.menu,
+            optionGroups: state.optionGroups,
+            orders: state.orders,
+            tables: state.tables,
+            settings: state.settings
+          }));
+        } catch (e) {}
+        try {
+          channel?.postMessage({
+            type: 'KONUA_STATE_SYNC',
+            fromStore: true,
+            menu: state.menu,
+            optionGroups: state.optionGroups,
+            orders: state.orders,
+            tables: state.tables,
+            settings: state.settings
+          });
+        } catch (e) {}
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            state.menu = Array.isArray(p.menu) && p.menu.length ? p.menu : JSON.parse(JSON.stringify(DEFAULT_MENU));
+            state.optionGroups = Array.isArray(p.optionGroups) && p.optionGroups.length ? p.optionGroups : JSON.parse(JSON.stringify(DEFAULT_OPTION_GROUPS));
+            state.orders = Array.isArray(p.orders) ? p.orders : [];
+            state.tables = p.tables && typeof p.tables === 'object' ? p.tables : {};
+            if (p.settings?.receiptDesign) {
+              state.settings.receiptDesign = { ...state.settings.receiptDesign, ...p.settings.receiptDesign };
+            }
+          } else {
+            state.menu = JSON.parse(JSON.stringify(DEFAULT_MENU));
+            state.optionGroups = JSON.parse(JSON.stringify(DEFAULT_OPTION_GROUPS));
+          }
+        } catch (e) {
+          state.menu = JSON.parse(JSON.stringify(DEFAULT_MENU));
+          state.optionGroups = JSON.parse(JSON.stringify(DEFAULT_OPTION_GROUPS));
+        }
+        knownOrderIds = new Set(state.orders.map(o => o && o.id).filter(Boolean));
+      }
+
+      function detectNewOrdersFromExternal(incomingOrders) {
+        if (!Array.isArray(incomingOrders)) return;
+        for (const o of incomingOrders) {
+          if (o && o.id && !knownOrderIds.has(o.id) && o.status !== 'paid' && o.status !== 'cancelled') {
+            knownOrderIds.add(o.id);
+            triggerIncomingOrderAlert(o);
+            break;
+          }
+        }
+      }
+
+      function syncFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const p = JSON.parse(raw);
+          if (Array.isArray(p.orders)) {
+            detectNewOrdersFromExternal(p.orders);
+            state.orders = p.orders;
+          }
+          if (p.tables && typeof p.tables === 'object') state.tables = p.tables;
+          renderAll();
+        } catch (e) {}
+      }
+
+      window.switchMainTab = function (tab) {
+        state.activeTab = tab;
+        document.querySelectorAll('.main-tab-panel').forEach(el => el.classList.add('hidden'));
+        document.getElementById(`tab-${tab}`)?.classList.remove('hidden');
+        document.querySelectorAll('.main-tab-btn').forEach(btn => {
+          const isAct = btn.getAttribute('data-tab') === tab;
+          btn.className = isAct
+            ? 'main-tab-btn px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap bg-amber-400 text-slate-950'
+            : 'main-tab-btn px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap bg-slate-800 text-slate-200 hover:bg-slate-700';
+        });
+        renderAll();
+      };
+
+      window.setQueueFilter = function (f) {
+        state.queueFilter = f;
+        document.querySelectorAll('.qfilter-btn').forEach(b => {
+          b.className = b.getAttribute('data-qfilter') === f
+            ? 'qfilter-btn px-3 py-1.5 rounded-full text-xs font-black bg-slate-950 text-white'
+            : 'qfilter-btn px-3 py-1.5 rounded-full text-xs font-black bg-slate-100 text-slate-700';
+        });
+        renderQueue();
+      };
+
+      function renderQueue() {
+        const grid = document.getElementById('pos-orders-queue');
+        if (!grid) return;
+        const active = state.orders.filter(o => o && o.status !== 'paid' && o.status !== 'cancelled');
+        document.getElementById('qcount-all').textContent = String(active.length);
+        document.getElementById('qcount-pending').textContent = String(active.filter(o => o.status === 'pending').length);
+        document.getElementById('qcount-cooking').textContent = String(active.filter(o => o.status === 'cooking').length);
+        document.getElementById('qcount-dorm').textContent = String(active.filter(o => o.type === 'dorm').length);
+
+        const list = active.filter(o => {
+          if (state.queueFilter === 'pending') return o.status === 'pending';
+          if (state.queueFilter === 'cooking') return o.status === 'cooking';
+          if (state.queueFilter === 'dorm') return o.type === 'dorm';
+          return true;
+        });
+
+        if (!list.length) {
+          grid.innerHTML = `<div class="py-8 text-center text-xs font-bold text-slate-400">ยังไม่มีออเดอร์ในหมวดนี้</div>`;
+          return;
+        }
+
+        grid.innerHTML = list.map(ord => {
+          const { grandTotal } = calcOrderTotal(ord);
+          const badge = ord.type === 'dorm'
+            ? `🛵 ส่งหอพัก: ${escapeHtml(ord.customerName || '-')} (${escapeHtml(ord.dormName || '-')})`
+            : `🪑 โต๊ะที่ ${ord.tableNum || 1}${ord.customerName ? ` • ${escapeHtml(ord.customerName)}` : ''}`;
+          const statusLabel = ord.status === 'pending' ? '🔔 รอรับออเดอร์' : '🍳 กำลังทำ';
+          return `
+            <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-black text-slate-900">${badge}</span>
+                <span class="px-2 py-0.5 rounded-full font-black text-[11px] ${ord.status === 'pending' ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-900'}">${statusLabel}</span>
+              </div>
+              <div class="space-y-1">
+                ${(ord.items || []).map(it => `
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <span class="font-bold text-slate-800">${Number(it.qty) || 1}x ${escapeHtml(it.name)}</span>
+                      ${it.optionsText ? `<span class="text-[11px] text-slate-500"> (${escapeHtml(it.optionsText)})</span>` : ''}
+                      ${it.itemNote ? `<div class="text-[11px] text-amber-800">หมายเหตุ: ${escapeHtml(it.itemNote)}</div>` : ''}
+                    </div>
+                    <span class="font-black text-slate-700">${(calcItemUnit(it) * (Number(it.qty) || 1)).toLocaleString()} ฿</span>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <span class="font-black text-sm text-emerald-700">ยอด ${grandTotal.toLocaleString()} ฿</span>
+                <div class="flex items-center gap-1.5">
+                  ${ord.status === 'pending' ? `<button type="button" onclick="acceptOrder('${escapeHtml(ord.id)}')" class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white font-black">รับออเดอร์</button>` : ''}
+                  <button type="button" onclick="openPosOrderPicker('add_to_order', null, '${escapeHtml(ord.id)}')" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-900 font-black">+ เพิ่มเมนู</button>
+                  <button type="button" onclick="checkoutOrder('${escapeHtml(ord.id)}')" class="px-2.5 py-1 rounded-xl bg-slate-900 text-white font-black">คิดเงิน</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      window.acceptOrder = function (orderId) {
+        const ord = state.orders.find(o => o.id === orderId);
+        if (!ord) return;
+        ord.status = 'cooking';
+        acknowledgeOrderAlert();
+        saveState();
+        renderAll();
+        showToast(`รับออเดอร์ #${orderId} เข้าครัวแล้ว`);
+      };
+
+      window.checkoutOrder = function (orderId) {
+        const ord = state.orders.find(o => o.id === orderId);
+        if (!ord) return;
+        ord.status = 'paid';
+        ord.paidAt = new Date().toISOString();
+        saveState();
+        renderAll();
+        showToast(`คิดเงินออเดอร์ #${orderId} เรียบร้อย`);
+      };
+
+      function getCustomerBaseUrl() {
+        const href = window.location.href;
+        if (href.includes('restaurant_pos_qr.html')) {
+          return href.replace(/restaurant_pos_qr\.html.*/, 'customer.html');
+        }
+        const dir = href.endsWith('/') ? href : href.substring(0, href.lastIndexOf('/') + 1);
+        return `${dir}customer.html`;
+      }
+
+      function buildTableQrUrl(tableNum, sess) {
+        const base = getCustomerBaseUrl();
+        return `${base}?mode=table&table=${tableNum}&sid=${encodeURIComponent(sess.sessionCode)}`;
+      }
+
+      function buildQrImageUrl(dataStr) {
+        return `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(dataStr)}`;
+      }
+
+      window.openTableSession = function (tableNum) {
+        const code = `T${tableNum}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+        state.tables[String(tableNum)] = { isOpen: true, sessionCode: code, openedAt: new Date().toISOString() };
+        saveState();
+        renderAll();
+        showToast(`เปิดโต๊ะที่ ${tableNum} และสร้าง QR แล้ว`);
+      };
+
+      window.closeTableSession = function (tableNum) {
+        const activeOnTable = state.orders.filter(o => o.type === 'table' && Number(o.tableNum) === Number(tableNum) && o.status !== 'paid' && o.status !== 'cancelled');
+        activeOnTable.forEach(o => { o.status = 'paid'; o.paidAt = new Date().toISOString(); });
+        state.tables[String(tableNum)] = { isOpen: false, sessionCode: '', closedAt: new Date().toISOString() };
+        saveState();
+        renderAll();
+        showToast(`ปิดโต๊ะที่ ${tableNum} และยกเลิก QR รอบนี้แล้ว`);
+      };
+
+      window.viewTableQr = function (tableNum) {
+        const sess = state.tables[String(tableNum)];
+        if (!sess || !sess.isOpen || !sess.sessionCode) {
+          showToast(`กรุณาเปิดโต๊ะที่ ${tableNum} ก่อนสร้าง QR ครับ`);
+          return;
+        }
+        const url = buildTableQrUrl(tableNum, sess);
+        document.getElementById('qr-modal-title').textContent = `QR โต๊ะที่ ${tableNum} (รอบ ${sess.sessionCode})`;
+        document.getElementById('qr-modal-img').src = buildQrImageUrl(url);
+        document.getElementById('qr-modal-url').textContent = url;
+        document.getElementById('qr-modal-open-link').href = url;
+        document.getElementById('modal-table-qr').classList.remove('hidden');
+      };
+
+      function renderTablesGrid() {
+        const grid = document.getElementById('pos-tables-grid');
+        if (!grid) return;
+        let html = '';
+        for (let t = 1; t <= 20; t++) {
+          const sess = state.tables[String(t)];
+          const isOpen = Boolean(sess && sess.isOpen && sess.sessionCode);
+          const tableOrders = state.orders.filter(o => o.type === 'table' && Number(o.tableNum) === t && o.status !== 'paid' && o.status !== 'cancelled');
+          const sum = tableOrders.reduce((s, o) => s + calcOrderTotal(o).grandTotal, 0);
+          html += `
+            <div class="p-2.5 rounded-2xl border ${isOpen ? 'border-amber-400 bg-amber-50/50' : 'border-slate-200 bg-white'} space-y-2 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-black text-slate-900">โต๊ะ ${t}</span>
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-black ${isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}">${isOpen ? 'เปิดอยู่' : 'ว่าง'}</span>
+              </div>
+              <div class="font-black text-sm ${sum > 0 ? 'text-emerald-700' : 'text-slate-400'}">${sum > 0 ? `${sum.toLocaleString()} ฿` : '0 ฿'}</div>
+              ${isOpen
+                ? `<div class="flex flex-wrap gap-1">
+                    <button type="button" onclick="viewTableQr(${t})" class="px-2 py-1 rounded-lg bg-slate-900 text-amber-400 font-black text-[10px]">QR</button>
+                    <button type="button" onclick="openPosOrderPicker('table', ${t}, null)" class="px-2 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-[10px]">+ สั่ง</button>
+                    <button type="button" onclick="closeTableSession(${t})" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 font-black text-[10px]">ปิดโต๊ะ</button>
+                  </div>`
+                : `<button type="button" onclick="openTableSession(${t})" class="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px]">🔓 เปิดโต๊ะ &amp; สร้าง QR</button>`
+              }
+            </div>
+          `;
+        }
+        grid.innerHTML = html;
+      }
+
+      window.openNewWalkInOrderModal = () => openPosOrderPicker('walkin', null, null);
+
+      window.openPosOrderPicker = function (target, tableNum, orderId) {
+        pickerCtx = { target, tableNum, orderId, cat: 'ALL', draft: [] };
+        const extra = document.getElementById('pos-picker-extra-fields');
+        if (extra) extra.classList.toggle('hidden', target !== 'walkin');
+        if (target === 'walkin') {
+          document.getElementById('pos-walkin-customer').value = '';
+          document.getElementById('pos-walkin-dorm').value = '';
+        }
+        document.getElementById('pos-picker-title').textContent = target === 'table'
+          ? `เพิ่มเมนูเข้าโต๊ะที่ ${tableNum}`
+          : target === 'add_to_order'
+            ? `เพิ่มเมนูเข้าออเดอร์ #${orderId}`
+            : 'เปิดบิลหน้าร้าน / ส่งหอพัก';
+        document.getElementById('pos-picker-subtitle').textContent = 'กดเลือกเมนูแล้วกด "ยืนยันส่งออเดอร์" บนแถบลอยด้านล่างได้ทันที';
+        document.getElementById('pos-picker-search').value = '';
+        renderPosPickerCats();
+        renderPosPickerItems();
+        renderPosPickerDraft();
+        document.getElementById('modal-pos-picker').classList.remove('hidden');
+      };
+
+      function renderPosPickerCats() {
+        const bar = document.getElementById('pos-picker-cats');
+        if (!bar) return;
+        const cats = ['ALL', ...Array.from(new Set(state.menu.map(m => m.category).filter(Boolean)))];
+        bar.innerHTML = cats.map(c => `
+          <button type="button" onclick="setPickerCat('${escapeHtml(c)}')" class="px-3 py-1 rounded-full text-[11px] font-black whitespace-nowrap shrink-0 ${
+            pickerCtx.cat === c ? 'bg-slate-950 text-amber-400' : 'bg-slate-100 text-slate-700'
+          }">${c === 'ALL' ? 'ทั้งหมด' : escapeHtml(c)}</button>
+        `).join('');
+      }
+      window.setPickerCat = (c) => { pickerCtx.cat = c; renderPosPickerCats(); renderPosPickerItems(); };
+
+      window.renderPosPickerItems = function () {
+        const box = document.getElementById('pos-picker-items');
+        if (!box) return;
+        const q = (document.getElementById('pos-picker-search')?.value || '').trim().toLowerCase();
+        const items = state.menu.filter(m => m && m.available !== false && (pickerCtx.cat === 'ALL' || m.category === pickerCtx.cat) && (!q || m.name.toLowerCase().includes(q)));
+        box.innerHTML = items.map(m => `
+          <button type="button" onclick="addPickerDraft('${escapeHtml(m.id)}')" class="p-2.5 rounded-2xl border border-slate-200 hover:border-amber-400 bg-white text-left flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-black text-slate-900 truncate">${escapeHtml(m.name)}</div>
+              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(m.category)}</div>
+            </div>
+            <span class="font-black text-emerald-700 shrink-0">${Number(m.price).toLocaleString()} ฿</span>
+          </button>
+        `).join('');
+      };
+
+      window.addPickerDraft = function (menuId) {
+        const m = state.menu.find(x => x.id === menuId);
+        if (!m) return;
+        const ex = pickerCtx.draft.find(d => d.menuId === m.id);
+        if (ex) ex.qty += 1;
+        else pickerCtx.draft.push({ menuId: m.id, name: m.name, basePrice: Number(m.price), price: Number(m.price), cost: Number(m.cost) || 0, qty: 1 });
+        renderPosPickerDraft();
+      };
+
+      function renderPosPickerDraft() {
+        const list = document.getElementById('pos-picker-draft-list');
+        const countEl = document.getElementById('pos-picker-count');
+        const totalEl = document.getElementById('pos-picker-total');
+        const count = pickerCtx.draft.reduce((s, d) => s + d.qty, 0);
+        const total = pickerCtx.draft.reduce((s, d) => s + calcItemUnit(d) * d.qty, 0);
+        if (countEl) countEl.textContent = String(count);
+        if (totalEl) totalEl.textContent = `${total.toLocaleString()} ฿`;
+        if (!list) return;
+        list.innerHTML = pickerCtx.draft.length
+          ? `<div class="font-black text-slate-700">รายการที่เลือก:</div>` + pickerCtx.draft.map((d, i) => `
+              <div class="flex items-center justify-between p-2 rounded-xl bg-amber-50 border border-amber-200">
+                <span class="font-bold">${d.qty}x ${escapeHtml(d.name)}</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-black text-emerald-700">${(calcItemUnit(d) * d.qty).toLocaleString()} ฿</span>
+                  <button type="button" onclick="removePickerDraft(${i})" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-black">✕</button>
+                </div>
+              </div>
+            `).join('')
+          : '';
+      }
+      window.removePickerDraft = (i) => { pickerCtx.draft.splice(i, 1); renderPosPickerDraft(); };
+
+      window.confirmPosPickerOrder = function () {
+        if (!pickerCtx.draft.length) {
+          showToast('กรุณาเลือกเมนูก่อนครับ');
+          return;
+        }
+        if (pickerCtx.target === 'add_to_order' && pickerCtx.orderId) {
+          const ord = state.orders.find(o => o.id === pickerCtx.orderId);
+          if (ord) ord.items = [...(ord.items || []), ...pickerCtx.draft];
+        } else {
+          const custName = document.getElementById('pos-walkin-customer')?.value.trim() || '';
+          const dormName = document.getElementById('pos-walkin-dorm')?.value.trim() || '';
+          const isDorm = pickerCtx.target === 'walkin' && Boolean(dormName);
+          const tNum = pickerCtx.target === 'table' ? Number(pickerCtx.tableNum) : null;
+          if (tNum && !state.tables[String(tNum)]?.isOpen) {
+            state.tables[String(tNum)] = { isOpen: true, sessionCode: `T${tNum}-${Date.now().toString(36).slice(-4).toUpperCase()}` };
+          }
+          state.orders.unshift({
+            id: String(Date.now()).slice(-6),
+            type: isDorm ? 'dorm' : 'table',
+            tableNum: isDorm ? null : (tNum || 1),
+            customerName: custName,
+            dormName: dormName,
+            items: [...pickerCtx.draft],
+            status: 'cooking',
+            createdAt: new Date().toISOString()
+          });
+        }
+        saveState();
+        renderAll();
+        closeModal('modal-pos-picker');
+        showToast('ส่งออเดอร์เข้าคิวเรียบร้อยแล้วครับ');
+      };
+
+      function renderMenuTab() {
+        const catBox = document.getElementById('menu-category-manager-list');
+        const cats = Array.from(new Set(state.menu.map(m => m.category).filter(Boolean)));
+        if (catBox) {
+          catBox.innerHTML = cats.map(c => `
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-black">
+              ${escapeHtml(c)}
+              <button type="button" onclick="renameCategory('${escapeHtml(c)}')" class="text-amber-700">✏️</button>
+              <button type="button" onclick="deleteCategory('${escapeHtml(c)}')" class="text-rose-600">🗑️</button>
+            </span>
+          `).join('');
+        }
+
+        const tbody = document.getElementById('menu-management-tbody');
+        if (tbody) {
+          tbody.innerHTML = state.menu.map(m => `
+            <tr>
+              <td class="py-2 pr-3 font-black text-slate-900">${escapeHtml(m.name)}</td>
+              <td class="py-2 px-2 text-slate-600">${escapeHtml(m.category)}</td>
+              <td class="py-2 px-2 font-black text-emerald-700">${Number(m.price).toLocaleString()} ฿</td>
+              <td class="py-2 px-2 text-slate-600">${Number(m.cost || 0).toLocaleString()} ฿</td>
+              <td class="py-2 px-2">
+                <button type="button" onclick="toggleMenuAvail('${escapeHtml(m.id)}')" class="px-2 py-0.5 rounded-full text-[11px] font-black ${m.available !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                  ${m.available !== false ? 'พร้อมขาย' : 'หมด'}
+                </button>
+              </td>
+              <td class="py-2 pl-2 text-right space-x-1">
+                <button type="button" onclick="openMenuEditorModal('${escapeHtml(m.id)}')" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 font-black">แก้ไข</button>
+                <button type="button" onclick="deleteMenuItem('${escapeHtml(m.id)}')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 font-black">ลบ</button>
+              </td>
+            </tr>
+          `).join('');
+        }
+
+        const ogGrid = document.getElementById('option-groups-grid');
+        if (ogGrid) {
+          ogGrid.innerHTML = state.optionGroups.map(g => `
+            <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-black text-slate-900">${escapeHtml(g.name)}</span>
+                <button type="button" onclick="addOptionChoice('${escapeHtml(g.id)}')" class="px-2 py-1 rounded-lg bg-slate-900 text-amber-400 font-black text-[11px]">+ เพิ่มตัวเลือก</button>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${(g.choices || []).map(c => `
+                  <span class="px-2 py-1 rounded-lg bg-white border border-slate-200 font-bold text-[11px]">
+                    ${escapeHtml(c.name)}${Number(c.extraPrice) > 0 ? ` +${Number(c.extraPrice)}฿` : ''}
+                  </span>
+                `).join('')}
+              </div>
+            </div>
+          `).join('');
+        }
+      }
+
+      window.addMenuCategory = function () {
+        const inp = document.getElementById('new-category-name-input');
+        const name = inp?.value.trim();
+        if (!name) return;
+        if (!state.menu.some(m => m.category === name)) {
+          state.menu.push({ id: 'm_' + Date.now(), name: `เมนูใหม่ (${name})`, category: name, price: 59, cost: 25, available: true, optionGroupIds: [] });
+          saveState();
+          renderAll();
+        }
+        inp.value = '';
+        showToast(`เพิ่มหมวดหมู่ "${name}" แล้ว`);
+      };
+
+      window.renameCategory = function (oldName) {
+        const next = prompt('ตั้งชื่อหมวดหมู่ใหม่:', oldName);
+        if (!next || !next.trim() || next.trim() === oldName) return;
+        const clean = next.trim();
+        state.menu.forEach(m => { if (m.category === oldName) m.category = clean; });
+        saveState();
+        renderAll();
+        showToast(`เปลี่ยนชื่อหมวดเป็น "${clean}" แล้ว`);
+      };
+
+      window.deleteCategory = function (catName) {
+        state.menu = state.menu.filter(m => m.category !== catName);
+        saveState();
+        renderAll();
+        showToast(`ลบหมวดหมู่ "${catName}" แล้ว`);
+      };
+
+      window.toggleMenuAvail = (id) => {
+        const m = state.menu.find(x => x.id === id);
+        if (!m) return;
+        m.available = m.available === false ? true : false;
+        saveState();
+        renderAll();
+      };
+
+      window.deleteMenuItem = (id) => {
+        state.menu = state.menu.filter(x => x.id !== id);
+        saveState();
+        renderAll();
+        showToast('ลบเมนูเรียบร้อย');
+      };
+
+      window.openMenuEditorModal = function (id) {
+        const item = id ? state.menu.find(x => x.id === id) : null;
+        document.getElementById('menu-editor-title').textContent = item ? 'แก้ไขเมนู' : 'เพิ่มเมนูใหม่';
+        document.getElementById('medit-id').value = item ? item.id : '';
+        document.getElementById('medit-name').value = item ? item.name : '';
+        document.getElementById('medit-category').value = item ? item.category : (state.menu[0]?.category || 'อาหารตามสั่ง');
+        document.getElementById('medit-price').value = item ? item.price : 69;
+        document.getElementById('medit-cost').value = item ? (item.cost || 0) : 30;
+        const cats = Array.from(new Set(state.menu.map(m => m.category).filter(Boolean)));
+        document.getElementById('medit-cat-datalist').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">`).join('');
+        const selected = new Set(item?.optionGroupIds || []);
+        document.getElementById('medit-option-groups').innerHTML = state.optionGroups.map(g => `
+          <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 font-bold text-[11px]">
+            <input type="checkbox" class="medit-og-chk" value="${escapeHtml(g.id)}" ${selected.has(g.id) ? 'checked' : ''} />
+            <span>${escapeHtml(g.name)}</span>
+          </label>
+        `).join('');
+        document.getElementById('modal-menu-editor').classList.remove('hidden');
+      };
+
+      window.saveMenuEditorItem = function () {
+        const id = document.getElementById('medit-id').value.trim();
+        const name = document.getElementById('medit-name').value.trim();
+        const category = document.getElementById('medit-category').value.trim() || 'ทั่วไป';
+        const price = Number(document.getElementById('medit-price').value) || 0;
+        const cost = Number(document.getElementById('medit-cost').value) || 0;
+        if (!name) return;
+        const optionGroupIds = Array.from(document.querySelectorAll('.medit-og-chk:checked')).map(c => c.value);
+        if (id) {
+          const item = state.menu.find(x => x.id === id);
+          if (item) Object.assign(item, { name, category, price, cost, optionGroupIds });
+        } else {
+          state.menu.unshift({ id: 'm_' + Date.now(), name, category, price, cost, available: true, optionGroupIds });
+        }
+        saveState();
+        renderAll();
+        closeModal('modal-menu-editor');
+        showToast('บันทึกเมนูเรียบร้อยแล้วครับ');
+      };
+
+      window.createNewOptionGroup = function () {
+        const gName = prompt('ชื่อกลุ่มตัวเลือกใหม่ (เช่น ระดับความเผ็ด):');
+        if (!gName || !gName.trim()) return;
+        const chName = prompt('ชื่อตัวเลือกแรก:', 'เผ็ดน้อย') || 'ปกติ';
+        const extra = Number(prompt('ราคาบวกเพิ่ม (บาท):', '0')) || 0;
+        state.optionGroups.push({
+          id: 'og_' + Date.now(),
+          name: gName.trim(),
+          type: 'single',
+          choices: [{ id: 'ch_' + Date.now(), name: chName.trim(), extraPrice: extra, available: true }]
+        });
+        saveState();
+        renderAll();
+      };
+
+      window.addOptionChoice = function (ogId) {
+        const g = state.optionGroups.find(x => x.id === ogId);
+        if (!g) return;
+        const chName = prompt(`เพิ่มตัวเลือกในกลุ่ม "${g.name}":`);
+        if (!chName || !chName.trim()) return;
+        const extra = Number(prompt('ราคาบวกเพิ่ม (บาท):', '0')) || 0;
+        g.choices.push({ id: 'ch_' + Date.now(), name: chName.trim(), extraPrice: extra, available: true });
+        saveState();
+        renderAll();
+      };
+
+      window.resetDefaultMenu = function () {
+        state.menu = JSON.parse(JSON.stringify(DEFAULT_MENU));
+        state.optionGroups = JSON.parse(JSON.stringify(DEFAULT_OPTION_GROUPS));
+        saveState();
+        renderAll();
+        showToast('รีเซ็ตเมนูมาตรฐาน KO-NUA แล้ว');
+      };
+
+      window.handleReceiptLogoUpload = function (ev) {
+        const file = ev.target?.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () {
+          state.settings.receiptDesign.logoDataUrl = String(reader.result || '');
+          saveState();
+          renderReceiptTab();
+        };
+        reader.readAsDataURL(file);
+      };
+
+      window.syncReceiptDesignFromInputs = function () {
+        const rd = state.settings.receiptDesign;
+        rd.shopName = document.getElementById('rcpt-shop-name')?.value || 'KO-NUA Beef & Bistro';
+        rd.logoWidth = Number(document.getElementById('rcpt-logo-width')?.value) || 72;
+        rd.qrUrl = document.getElementById('rcpt-qr-url')?.value.trim() || '';
+        rd.qrLabel = document.getElementById('rcpt-qr-label')?.value.trim() || 'สแกนดูเมนู / ติดตามร้าน';
+        saveState();
+        renderReceiptTab();
+      };
+
+      function renderReceiptTab() {
+        const rd = state.settings.receiptDesign;
+        document.getElementById('header-shop-name').textContent = rd.shopName || 'KO-NUA Beef & Bistro';
+        const nEl = document.getElementById('rcpt-shop-name');
+        const wEl = document.getElementById('rcpt-logo-width');
+        const uEl = document.getElementById('rcpt-qr-url');
+        const lEl = document.getElementById('rcpt-qr-label');
+        if (nEl && document.activeElement !== nEl) nEl.value = rd.shopName || '';
+        if (wEl && document.activeElement !== wEl) wEl.value = rd.logoWidth || 72;
+        if (uEl && document.activeElement !== uEl) uEl.value = rd.qrUrl || '';
+        if (lEl && document.activeElement !== lEl) lEl.value = rd.qrLabel || '';
+
+        const prev = document.getElementById('receipt-live-preview');
+        if (prev) {
+          prev.innerHTML = `
+            <div class="text-center space-y-1.5 text-xs">
+              ${rd.logoDataUrl ? `<img src="${rd.logoDataUrl}" style="width:${Number(rd.logoWidth) || 72}px" class="mx-auto rounded-lg object-contain" />` : ''}
+              <div class="font-black text-sm text-slate-900">${escapeHtml(rd.shopName || 'KO-NUA Beef & Bistro')}</div>
+              <div class="border-t border-dashed border-slate-300 my-2"></div>
+              <div class="flex justify-between"><span>1x ข้าว/มาม่า/หมี่หยก หน้าเนื้อย่าง</span><span>89 ฿</span></div>
+              <div class="flex justify-between font-black pt-1 border-t border-dashed border-slate-300"><span>รวมสุทธิ</span><span>89 ฿</span></div>
+              ${rd.qrUrl ? `
+                <div class="pt-2 space-y-1">
+                  <img src="${buildQrImageUrl(rd.qrUrl)}" class="w-24 h-24 mx-auto border border-slate-200 p-1 bg-white" />
+                  <div class="text-[11px] font-bold text-slate-600">${escapeHtml(rd.qrLabel || '')}</div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }
+      }
+
+      function renderQrTab() {
+        const dormUrl = `${getCustomerBaseUrl()}?mode=dorm`;
+        const linkText = document.getElementById('dorm-customer-link-text');
+        const linkBtn = document.getElementById('dorm-customer-link-btn');
+        if (linkText) linkText.textContent = dormUrl;
+        if (linkBtn) linkBtn.href = dormUrl;
+
+        const grid = document.getElementById('qr-tables-grid');
+        if (!grid) return;
+        let html = '';
+        for (let t = 1; t <= 20; t++) {
+          const sess = state.tables[String(t)];
+          const isOpen = Boolean(sess && sess.isOpen && sess.sessionCode);
+          const url = isOpen ? buildTableQrUrl(t, sess) : '';
+          html += `
+            <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 text-center space-y-2">
+              <div class="font-black text-slate-900">โต๊ะที่ ${t}</div>
+              ${isOpen
+                ? `<img src="${buildQrImageUrl(url)}" alt="QR โต๊ะ ${t}" class="w-28 h-28 mx-auto rounded-xl bg-white p-1.5 border border-slate-200" />
+                   <div class="text-[10px] font-bold text-emerald-700">รอบ ${escapeHtml(sess.sessionCode)}</div>
+                   <a href="${url}" target="_blank" class="inline-block px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-[11px]">เปิดหน้าลูกค้า ↗</a>`
+                : `<div class="py-6 text-[11px] text-slate-400 font-bold">ยังไม่ได้เปิดโต๊ะ</div>
+                   <button type="button" onclick="openTableSession(${t})" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-black text-[11px]">เปิดโต๊ะ &amp; สร้าง QR</button>`
+              }
+            </div>
+          `;
+        }
+        grid.innerHTML = html;
+      }
+
+      function renderReportTab() {
+        const paid = state.orders.filter(o => o && o.status === 'paid');
+        const sales = paid.reduce((s, o) => s + calcOrderTotal(o).grandTotal, 0);
+        const cost = paid.reduce((s, o) => s + calcOrderTotal(o).costTotal, 0);
+        document.getElementById('rep-total-sales').textContent = `${sales.toLocaleString()} ฿`;
+        document.getElementById('rep-total-cost').textContent = `${cost.toLocaleString()} ฿`;
+        document.getElementById('rep-total-profit').textContent = `${(sales - cost).toLocaleString()} ฿`;
+      }
+
+      function renderAll() {
+        renderQueue();
+        renderTablesGrid();
+        renderMenuTab();
+        renderReceiptTab();
+        renderQrTab();
+        renderReportTab();
+      }
+
+      try {
+        channel?.addEventListener('message', (ev) => {
+          const d = ev.data;
+          if (!d || d.fromStore) return;
+          if (Array.isArray(d.orders)) {
+            detectNewOrdersFromExternal(d.orders);
+            state.orders = d.orders;
+          }
+          if (d.tables) state.tables = d.tables;
+          renderAll();
+        });
+      } catch (e) {}
+
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === STORAGE_KEY) syncFromStorage();
+      });
+      setInterval(syncFromStorage, 2000);
+
+      loadState();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
